@@ -103,6 +103,7 @@ public class SeasonDto
     public double? TmdbRating { get; set; }
     public int EpisodesSeen { get; set; }
     public decimal? UserRating { get; set; }
+    public bool UserRatingIsAutomatic { get; set; }
     public List<EpisodeDto> Episodes { get; set; } = new();
 }
 
@@ -173,6 +174,25 @@ public class ActivityDto
     public string? PosterPath { get; set; }
     public decimal? UserRating { get; set; }
     public double? TmdbRating { get; set; }
+}
+
+public class ActivityTitleDto
+{
+    public int MediaItemId { get; set; }
+    public int? SeriesId { get; set; }
+    public int? MovieId { get; set; }
+    public string MediaTitle { get; set; } = string.Empty;
+    public MediaType MediaType { get; set; }
+    public DateTime LastWatchedAt { get; set; }
+    public int? LastEpisodeId { get; set; }
+    public string? LastEpisodeName { get; set; }
+    public int? LastEpisodeNumber { get; set; }
+    public int? LastSeasonNumber { get; set; }
+    public string? PosterPath { get; set; }
+    public decimal? UserRating { get; set; }
+    public string RatingStatus { get; set; } = "unrated";
+    public int RatedSeasonCount { get; set; }
+    public int TotalSeasonCount { get; set; }
 }
 
 public class ProfileBlockedItemDto

@@ -162,6 +162,25 @@ public class WatchlistService : IWatchlistService
         if (string.IsNullOrWhiteSpace(name))
             return ServiceResult<WatchlistDetailDto>.Fail("Name is required", 400);
 
+        if (dto.InitialItem?.ItemType == WatchlistItemType.MediaItem)
+        {
+            if (!dto.InitialItem.MediaItemId.HasValue)
+                return ServiceResult<WatchlistDetailDto>.Fail("MediaItemId is required", 400);
+
+            var initialMedia = await _context.MediaItems
+                .FirstOrDefaultAsync(media => media.Id == dto.InitialItem.MediaItemId.Value);
+            if (initialMedia is null)
+                return ServiceResult<WatchlistDetailDto>.Fail("Media item not found", 404);
+
+            if (initialMedia.MediaType == MediaType.Series)
+            {
+                if (!profileId.HasValue)
+                    return ServiceResult<WatchlistDetailDto>.Fail("A profile is required when adding a series", 400);
+                if (!await UserCanAccessProfileAsync(currentUserId, profileId.Value))
+                    return ServiceResult<WatchlistDetailDto>.Fail("Profile access denied", 403);
+            }
+        }
+
         var watchlist = new Watchlist
         {
             Name = name,
@@ -191,7 +210,7 @@ public class WatchlistService : IWatchlistService
 
         if (dto.InitialItem is not null)
         {
-            var itemResult = await AddItemInternalAsync(watchlist.Id, dto.InitialItem, currentUserId);
+            var itemResult = await AddItemInternalAsync(watchlist.Id, dto.InitialItem, currentUserId, profileId);
             if (itemResult is not null) return ServiceResult<WatchlistDetailDto>.Fail(itemResult.Error!, itemResult.StatusCode ?? 400);
         }
 
@@ -276,12 +295,16 @@ public class WatchlistService : IWatchlistService
         return ServiceResult.Ok();
     }
 
-    public async Task<ServiceResult> AddItemAsync(int currentUserId, int watchlistId, AddWatchlistItemDto dto)
+    public async Task<ServiceResult> AddItemAsync(
+        int currentUserId,
+        int watchlistId,
+        AddWatchlistItemDto dto,
+        int? profileId)
     {
         var member = await GetMemberAsync(watchlistId, currentUserId);
         if (member is null || !EffectivePermissions(member).CanAddItems) return ServiceResult.Fail("Forbidden", 403);
 
-        var itemResult = await AddItemInternalAsync(watchlistId, dto, currentUserId);
+        var itemResult = await AddItemInternalAsync(watchlistId, dto, currentUserId, profileId);
         if (itemResult is not null) return itemResult;
 
         _ = TriggerPlaylistSyncAsync(watchlistId);
@@ -555,7 +578,11 @@ public class WatchlistService : IWatchlistService
 
     // --- Private helper methods (moved from controller) ---
 
-    private async Task<ServiceResult?> AddItemInternalAsync(int watchlistId, AddWatchlistItemDto dto, int userId)
+    private async Task<ServiceResult?> AddItemInternalAsync(
+        int watchlistId,
+        AddWatchlistItemDto dto,
+        int userId,
+        int? profileId)
     {
         if (!await _context.Watchlists.AnyAsync(w => w.Id == watchlistId))
             return ServiceResult.Fail("Watchlist not found", 404);
@@ -565,11 +592,19 @@ public class WatchlistService : IWatchlistService
             if (!dto.MediaItemId.HasValue)
                 return ServiceResult.Fail("MediaItemId is required", 400);
 
-            if (!await _context.MediaItems.AnyAsync(m => m.Id == dto.MediaItemId.Value))
+            var mediaItem = await _context.MediaItems
+                .FirstOrDefaultAsync(m => m.Id == dto.MediaItemId.Value);
+            if (mediaItem is null)
                 return ServiceResult.Fail("Media item not found", 404);
 
             if (await _context.WatchlistItems.AnyAsync(i => i.WatchlistId == watchlistId && i.MediaItemId == dto.MediaItemId.Value))
                 return ServiceResult.Fail("Media item is already in this watchlist", 409);
+
+            if (mediaItem.MediaType == MediaType.Series)
+            {
+                var profileResult = await EnsureSeriesProfileStateAsync(userId, profileId, mediaItem.Id);
+                if (profileResult is not null) return profileResult;
+            }
         }
         else
         {
@@ -1089,13 +1124,27 @@ public class WatchlistService : IWatchlistService
         });
     }
 
-    public async Task<ServiceResult<WatchlistImportResultDto>> ImportWatchlistAsync(int currentUserId, WatchlistImportDto dto)
+    public async Task<ServiceResult<WatchlistImportResultDto>> ImportWatchlistAsync(
+        int currentUserId,
+        WatchlistImportDto dto,
+        int? profileId)
     {
         if (string.IsNullOrWhiteSpace(dto.Name))
             return ServiceResult<WatchlistImportResultDto>.Fail("Watchlist name is required", 400);
 
         if (dto.Items.Count == 0)
             return ServiceResult<WatchlistImportResultDto>.Fail("No items to import", 400);
+
+        var containsSeries = dto.Items.Any(item =>
+            Enum.TryParse<MediaType>(item.MediaType, true, out var mediaType)
+            && mediaType == MediaType.Series);
+        if (containsSeries)
+        {
+            if (!profileId.HasValue)
+                return ServiceResult<WatchlistImportResultDto>.Fail("A profile is required when importing series", 400);
+            if (!await UserCanAccessProfileAsync(currentUserId, profileId.Value))
+                return ServiceResult<WatchlistImportResultDto>.Fail("Profile access denied", 403);
+        }
 
         var state = WatchlistState.Pending;
         if (!string.IsNullOrEmpty(dto.State) && Enum.TryParse<WatchlistState>(dto.State, true, out var parsedState))
@@ -1198,6 +1247,17 @@ public class WatchlistService : IWatchlistService
             if (!string.IsNullOrEmpty(item.Status) && Enum.TryParse<WatchlistStatus>(item.Status, true, out var parsedStatus))
                 itemStatus = parsedStatus;
 
+            if (mediaItem.MediaType == MediaType.Series)
+            {
+                var profileResult = await EnsureSeriesProfileStateAsync(currentUserId, profileId, mediaItem.Id);
+                if (profileResult is not null)
+                {
+                    errors.Add($"Item {i + 1} '{item.Title}': {profileResult.Error ?? "Profile access denied"} — skipped");
+                    skipped++;
+                    continue;
+                }
+            }
+
             _context.Set<WatchlistItem>().Add(new WatchlistItem
             {
                 WatchlistId = watchlist.Id,
@@ -1223,6 +1283,64 @@ public class WatchlistService : IWatchlistService
             SkippedItems = skipped,
             Errors = errors.Take(50).ToList(),
         });
+    }
+
+    private async Task<ServiceResult?> EnsureSeriesProfileStateAsync(
+        int currentUserId,
+        int? profileId,
+        int mediaItemId)
+    {
+        if (!profileId.HasValue)
+            return ServiceResult.Fail("A profile is required when adding a series", 400);
+
+        if (!await UserCanAccessProfileAsync(currentUserId, profileId.Value))
+            return ServiceResult.Fail("Profile access denied", 403);
+
+        var isBlocked = await _context.ProfileMediaBlocks
+            .AnyAsync(block => block.ProfileId == profileId.Value && block.MediaItemId == mediaItemId);
+        if (isBlocked) return null;
+
+        var databaseStates = await _context.ProfileWatchStates
+            .Where(state => state.ProfileId == profileId.Value && state.MediaItemId == mediaItemId)
+            .ToListAsync();
+        var localStates = _context.ProfileWatchStates.Local
+            .Where(state => state.ProfileId == profileId.Value && state.MediaItemId == mediaItemId)
+            .ToList();
+        var states = databaseStates.Concat(localStates.Where(local => !databaseStates.Contains(local))).ToList();
+
+        // Explicit profile exclusions take precedence over Watchlist dashboard inclusion.
+        if (states.Any(state => state.ExcludeFromDashboard)) return null;
+
+        var seriesState = states.FirstOrDefault(state =>
+            state.EpisodeId is null && state.SeasonId is null && state.MovieId is null);
+        if (seriesState is null)
+        {
+            _context.ProfileWatchStates.Add(new ProfileWatchState
+            {
+                ProfileId = profileId.Value,
+                MediaItemId = mediaItemId,
+                State = WatchState.Unseen,
+                IncludeInDashboard = true,
+                LastUpdated = DateTime.UtcNow,
+            });
+        }
+        else
+        {
+            seriesState.IncludeInDashboard = true;
+        }
+
+        return null;
+    }
+
+    private async Task<bool> UserCanAccessProfileAsync(int userId, int profileId)
+    {
+        if (await _context.Profiles.AnyAsync(profile => profile.Id == profileId && profile.UserId == userId))
+            return true;
+
+        return await _context.PropagationRules.AnyAsync(rule =>
+            rule.IsActive
+            && rule.SourceProfileId == profileId
+            && rule.TargetProfile.UserId == userId);
     }
 
     private async Task TriggerPlaylistSyncAsync(int watchlistId)

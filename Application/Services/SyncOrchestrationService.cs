@@ -11,6 +11,7 @@ public class SyncOrchestrationService : ISyncOrchestrationService
 {
     private static readonly SemaphoreSlim FullSyncGate = new(1, 1);
     private static readonly SemaphoreSlim WatchEventGate = new(1, 1);
+    private static readonly SemaphoreSlim WatchlistProfileStateGate = new(1, 1);
 
     private readonly JellywatchDbContext _context;
     private readonly IJellyfinApiClient _jellyfinClient;
@@ -971,7 +972,25 @@ public class SyncOrchestrationService : ISyncOrchestrationService
                 library.Name, libraryCount, skippedCount);
         }
 
-        await _context.SaveChangesAsync();
+        var watchlistStatesBackfilled = 0;
+        await WatchlistProfileStateGate.WaitAsync();
+        try
+        {
+            watchlistStatesBackfilled = await BackfillWatchlistSeriesStatesAsync(profile);
+            await _context.SaveChangesAsync();
+        }
+        finally
+        {
+            WatchlistProfileStateGate.Release();
+        }
+
+        if (watchlistStatesBackfilled > 0)
+        {
+            _logger.LogInformation(
+                "Backfilled or enabled {Count} Watchlist series for profile {ProfileId}",
+                watchlistStatesBackfilled,
+                profile.Id);
+        }
 
         // Recalculate series-level watch states for all updated series
         foreach (var mediaItemId in updatedSeriesIds)
@@ -995,6 +1014,132 @@ public class SyncOrchestrationService : ISyncOrchestrationService
             profile.Id, count - updatedMovieIds.Count, updatedSeriesIds.Count, updatedMovieIds.Count);
 
         return count;
+    }
+
+    private async Task<int> BackfillWatchlistSeriesStatesAsync(Profile profile)
+    {
+        var watchlistUserIds = new HashSet<int>();
+        if (profile.UserId.HasValue)
+            watchlistUserIds.Add(profile.UserId.Value);
+
+        var linkedUserIds = await _context.PropagationRules
+            .AsNoTracking()
+            .Where(rule => rule.IsActive
+                && rule.SourceProfileId == profile.Id
+                && rule.TargetProfile.UserId.HasValue)
+            .Select(rule => rule.TargetProfile.UserId!.Value)
+            .Distinct()
+            .ToListAsync();
+        watchlistUserIds.UnionWith(linkedUserIds);
+        if (watchlistUserIds.Count == 0) return 0;
+
+        var rootWatchlistIds = await _context.WatchlistMembers
+            .AsNoTracking()
+            .Where(member => watchlistUserIds.Contains(member.UserId))
+            .Select(member => member.WatchlistId)
+            .Distinct()
+            .ToListAsync();
+        if (rootWatchlistIds.Count == 0) return 0;
+
+        var watchlistMediaItemIds = await CollectWatchlistMediaItemIdsAsync(rootWatchlistIds);
+        if (watchlistMediaItemIds.Count == 0) return 0;
+
+        var seriesMediaItemIds = await _context.MediaItems
+            .AsNoTracking()
+            .Where(media => watchlistMediaItemIds.Contains(media.Id) && media.MediaType == MediaType.Series)
+            .Select(media => media.Id)
+            .Distinct()
+            .ToListAsync();
+        if (seriesMediaItemIds.Count == 0) return 0;
+
+        var blockedMediaItemIds = await _context.ProfileMediaBlocks
+            .AsNoTracking()
+            .Where(block => block.ProfileId == profile.Id && seriesMediaItemIds.Contains(block.MediaItemId))
+            .Select(block => block.MediaItemId)
+            .ToListAsync();
+        var blocked = blockedMediaItemIds.ToHashSet();
+
+        var existingStates = await _context.ProfileWatchStates
+            .Where(state => state.ProfileId == profile.Id && seriesMediaItemIds.Contains(state.MediaItemId))
+            .ToListAsync();
+        var trackedStates = _context.ProfileWatchStates.Local
+            .Where(state => state.ProfileId == profile.Id && seriesMediaItemIds.Contains(state.MediaItemId))
+            .ToList();
+        var statesByMediaItemId = existingStates
+            .Concat(trackedStates.Where(state => !existingStates.Contains(state)))
+            .GroupBy(state => state.MediaItemId)
+            .ToDictionary(group => group.Key, group => group.ToList());
+
+        var changed = 0;
+        foreach (var mediaItemId in seriesMediaItemIds)
+        {
+            if (blocked.Contains(mediaItemId)) continue;
+
+            var states = statesByMediaItemId.GetValueOrDefault(mediaItemId) ?? new List<ProfileWatchState>();
+            if (states.Any(state => state.ExcludeFromDashboard)) continue;
+
+            var seriesState = states.FirstOrDefault(state =>
+                state.EpisodeId is null && state.SeasonId is null && state.MovieId is null);
+            if (seriesState is null)
+            {
+                _context.ProfileWatchStates.Add(new ProfileWatchState
+                {
+                    ProfileId = profile.Id,
+                    MediaItemId = mediaItemId,
+                    State = WatchState.Unseen,
+                    IncludeInDashboard = true,
+                    LastUpdated = DateTime.UtcNow,
+                });
+                changed++;
+            }
+            else if (!seriesState.IncludeInDashboard)
+            {
+                seriesState.IncludeInDashboard = true;
+                changed++;
+            }
+        }
+
+        return changed;
+    }
+
+    private async Task<HashSet<int>> CollectWatchlistMediaItemIdsAsync(IEnumerable<int> rootWatchlistIds)
+    {
+        var mediaItemIds = new HashSet<int>();
+        var visited = new HashSet<int>();
+        var pending = new Queue<int>(rootWatchlistIds.Distinct());
+
+        while (pending.Count > 0)
+        {
+            var batch = new List<int>();
+            while (pending.Count > 0)
+            {
+                var id = pending.Dequeue();
+                if (visited.Add(id)) batch.Add(id);
+            }
+
+            if (batch.Count == 0) continue;
+
+            var items = await _context.WatchlistItems
+                .AsNoTracking()
+                .Where(item => batch.Contains(item.WatchlistId))
+                .Select(item => new
+                {
+                    item.ItemType,
+                    item.MediaItemId,
+                    item.ChildWatchlistId,
+                })
+                .ToListAsync();
+
+            foreach (var item in items)
+            {
+                if (item.ItemType == WatchlistItemType.MediaItem && item.MediaItemId.HasValue)
+                    mediaItemIds.Add(item.MediaItemId.Value);
+                else if (item.ItemType == WatchlistItemType.Watchlist && item.ChildWatchlistId.HasValue)
+                    pending.Enqueue(item.ChildWatchlistId.Value);
+            }
+        }
+
+        return mediaItemIds;
     }
 
     /// <summary>

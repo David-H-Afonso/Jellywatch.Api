@@ -71,6 +71,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJellyfinPlaylistSyncService, JellyfinPlaylistSyncService>();
 
         services.AddScoped<IMediaQueryService, MediaQueryService>();
+        services.AddScoped<IActivityHistoryService, ActivityHistoryService>();
         services.AddScoped<IStatsService, StatsService>();
 
         services.AddScoped<IDataImportExportService, DataImportExportService>();

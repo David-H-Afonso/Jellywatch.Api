@@ -29,6 +29,11 @@ public class ActivityQueryParameters : QueryParameters
     public DateTime? DateTo { get; set; }
 }
 
+public class ActivityTitleQueryParameters : ActivityQueryParameters
+{
+    public string? RatingStatus { get; set; } // "rated", "pending", or "unrated"
+}
+
 public class PagedResult<T>
 {
     public IEnumerable<T> Data { get; set; } = new List<T>();

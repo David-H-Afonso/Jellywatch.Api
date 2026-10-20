@@ -132,12 +132,12 @@ public class WatchlistsController : BaseApiController
     }
 
     [HttpPost("{id:int}/items")]
-    public async Task<IActionResult> AddItem(int id, [FromBody] AddWatchlistItemDto dto)
+    public async Task<IActionResult> AddItem(int id, [FromBody] AddWatchlistItemDto dto, [FromQuery] int? profileId)
     {
         var userId = CurrentUserId;
         if (!userId.HasValue) return Unauthorized();
 
-        var result = await _watchlistService.AddItemAsync(userId.Value, id, dto);
+        var result = await _watchlistService.AddItemAsync(userId.Value, id, dto, profileId);
         if (!result.Success)
         {
             if (result.StatusCode == 403) return Forbid();
@@ -330,12 +330,14 @@ public class WatchlistsController : BaseApiController
     }
 
     [HttpPost("import")]
-    public async Task<ActionResult<WatchlistImportResultDto>> ImportWatchlist([FromBody] WatchlistImportDto dto)
+    public async Task<ActionResult<WatchlistImportResultDto>> ImportWatchlist(
+        [FromBody] WatchlistImportDto dto,
+        [FromQuery] int? profileId)
     {
         var userId = CurrentUserId;
         if (!userId.HasValue) return Unauthorized();
 
-        var result = await _watchlistService.ImportWatchlistAsync(userId.Value, dto);
+        var result = await _watchlistService.ImportWatchlistAsync(userId.Value, dto, profileId);
         if (!result.Success) return StatusCode(result.StatusCode ?? 400, new { message = result.Error });
         return Ok(result.Data);
     }

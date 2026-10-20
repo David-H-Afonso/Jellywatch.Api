@@ -97,6 +97,15 @@ See the root `docker-compose.casaos.yml` for CasaOS deployment.
 | POST   | `/api/profiles`      | Create profile     |
 | PUT    | `/api/profiles/{id}` | Update profile     |
 
+### Profile Activity
+
+| Method | Route | Description |
+| ------ | ----- | ----------- |
+| GET | `/api/profile/{profileId}/activity` | Paged event timeline |
+| GET | `/api/profile/{profileId}/activity/titles` | One row per watched series/movie, ordered by its latest finished event |
+
+The title summary accepts the standard paging, search, media-type, and date filters, plus `ratingStatus=rated|pending|unrated`.
+
 ### Media Search
 
 | Method | Route                     | Description           |

@@ -18,12 +18,18 @@ public class ProfileController : BaseApiController
     private readonly JellywatchDbContext _context;
     private readonly IPropagationService _propagationService;
     private readonly IWatchStateService _watchStateService;
+    private readonly IActivityHistoryService _activityHistoryService;
 
-    public ProfileController(JellywatchDbContext context, IPropagationService propagationService, IWatchStateService watchStateService)
+    public ProfileController(
+        JellywatchDbContext context,
+        IPropagationService propagationService,
+        IWatchStateService watchStateService,
+        IActivityHistoryService activityHistoryService)
     {
         _context = context;
         _propagationService = propagationService;
         _watchStateService = watchStateService;
+        _activityHistoryService = activityHistoryService;
     }
 
     [HttpGet]
@@ -327,6 +333,15 @@ public class ProfileController : BaseApiController
             Page = query.Page,
             PageSize = query.PageSize
         });
+    }
+
+    [HttpGet("{profileId:int}/activity/titles")]
+    public async Task<ActionResult<PagedResult<ActivityTitleDto>>> GetActivityTitles(
+        int profileId,
+        [FromQuery] ActivityTitleQueryParameters query)
+    {
+        var data = await _activityHistoryService.GetActivityTitlesAsync(profileId, query);
+        return Ok(data);
     }
 
     [HttpPatch("{profileId:int}/episodes/{episodeId:int}/state")]

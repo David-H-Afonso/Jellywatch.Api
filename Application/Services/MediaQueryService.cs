@@ -241,6 +241,15 @@ public class MediaQueryService : IMediaQueryService
             isInDashboard = !excludeFromDashboard && (hasDashboardState || hasWatchEvents || hasWatchlistSignal);
         }
 
+        var episodeRatingsById = watchStates
+            .Where(ws => ws.EpisodeId.HasValue && ws.UserRating.HasValue)
+            .GroupBy(ws => ws.EpisodeId!.Value)
+            .ToDictionary(group => group.Key, group => group.First().UserRating!.Value);
+        var seasonRatingsById = seasonRatings
+            .Where(ws => ws.SeasonId.HasValue && ws.UserRating.HasValue)
+            .GroupBy(ws => ws.SeasonId!.Value)
+            .ToDictionary(group => group.Key, group => group.First().UserRating);
+
         var dto = new SeriesDetailDto
         {
             Id = series.Id,
@@ -272,41 +281,51 @@ public class MediaQueryService : IMediaQueryService
                 Score = r.Score,
                 VoteCount = r.VoteCount
             }).ToList(),
-            Seasons = series.Seasons.Select(sea => new SeasonDto
+            Seasons = series.Seasons.Select(sea =>
             {
-                Id = sea.Id,
-                SeasonNumber = sea.SeasonNumber,
-                Name = sea.Name,
-                Overview = sea.Overview,
-                PosterPath = sea.PosterPath,
-                PosterUrl = BuildTmdbImageUrl(sea.PosterPath, "w342"),
-                EpisodeCount = sea.EpisodeCount,
-                AirDate = sea.AirDate,
-                TmdbRating = sea.TmdbRating,
-                EpisodesSeen = watchStates.Count(ws => ws.EpisodeId.HasValue
-                    && sea.Episodes.Any(e => e.Id == ws.EpisodeId.Value)
-                    && ws.State == WatchState.Seen),
-                UserRating = seasonRatings.FirstOrDefault(sr => sr.SeasonId == sea.Id)?.UserRating,
-                Episodes = sea.Episodes.Select(ep =>
+                var rating = RatingCoverageCalculator.CalculateSeason(
+                    sea.EpisodeCount,
+                    sea.Episodes.Select(ep => ep.Id),
+                    episodeRatingsById,
+                    seasonRatingsById.GetValueOrDefault(sea.Id));
+
+                return new SeasonDto
                 {
-                    var ws = watchStates.FirstOrDefault(w => w.EpisodeId == ep.Id);
-                    return new EpisodeDto
+                    Id = sea.Id,
+                    SeasonNumber = sea.SeasonNumber,
+                    Name = sea.Name,
+                    Overview = sea.Overview,
+                    PosterPath = sea.PosterPath,
+                    PosterUrl = BuildTmdbImageUrl(sea.PosterPath, "w342"),
+                    EpisodeCount = sea.EpisodeCount,
+                    AirDate = sea.AirDate,
+                    TmdbRating = sea.TmdbRating,
+                    EpisodesSeen = watchStates.Count(ws => ws.EpisodeId.HasValue
+                        && sea.Episodes.Any(e => e.Id == ws.EpisodeId.Value)
+                        && ws.State == WatchState.Seen),
+                    UserRating = rating.Rating,
+                    UserRatingIsAutomatic = rating.IsAutomatic,
+                    Episodes = sea.Episodes.Select(ep =>
                     {
-                        Id = ep.Id,
-                        EpisodeNumber = ep.EpisodeNumber,
-                        Name = ep.Name,
-                        Overview = ep.Overview,
-                        StillPath = ep.StillPath,
-                        StillUrl = BuildTmdbImageUrl(ep.StillPath, "w300"),
-                        AirDate = ep.AirDate,
-                        Runtime = ep.Runtime,
-                        TmdbRating = ep.TmdbRating,
-                        State = ws?.State ?? WatchState.Unseen,
-                        IsManualOverride = ws?.IsManualOverride ?? false,
-                        UserRating = ws?.UserRating,
-                        WatchedAt = (ws?.State == WatchState.Seen || ws?.State == WatchState.WontWatch) ? episodeWatchedAt.GetValueOrDefault(ep.Id) : null
-                    };
-                }).ToList()
+                        var ws = watchStates.FirstOrDefault(w => w.EpisodeId == ep.Id);
+                        return new EpisodeDto
+                        {
+                            Id = ep.Id,
+                            EpisodeNumber = ep.EpisodeNumber,
+                            Name = ep.Name,
+                            Overview = ep.Overview,
+                            StillPath = ep.StillPath,
+                            StillUrl = BuildTmdbImageUrl(ep.StillPath, "w300"),
+                            AirDate = ep.AirDate,
+                            Runtime = ep.Runtime,
+                            TmdbRating = ep.TmdbRating,
+                            State = ws?.State ?? WatchState.Unseen,
+                            IsManualOverride = ws?.IsManualOverride ?? false,
+                            UserRating = ws?.UserRating,
+                            WatchedAt = (ws?.State == WatchState.Seen || ws?.State == WatchState.WontWatch) ? episodeWatchedAt.GetValueOrDefault(ep.Id) : null
+                        };
+                    }).ToList()
+                };
             }).ToList(),
             SpanishTranslation = series.MediaItem.Translations
                 .Where(t => !string.IsNullOrWhiteSpace(t.Language)
@@ -334,46 +353,72 @@ public class MediaQueryService : IMediaQueryService
             return ServiceResult<List<SeasonDto>>.Fail("Series not found or has no seasons", 404);
 
         List<ProfileWatchState> watchStates = new();
+        List<ProfileWatchState> seasonRatings = new();
         if (profileId.HasValue)
         {
             var episodeIds = seasons.SelectMany(s => s.Episodes).Select(e => e.Id).ToList();
             watchStates = await _context.ProfileWatchStates
                 .Where(ws => ws.ProfileId == profileId.Value && ws.EpisodeId.HasValue && episodeIds.Contains(ws.EpisodeId.Value))
                 .ToListAsync();
+
+            var seasonIds = seasons.Select(s => s.Id).ToList();
+            seasonRatings = await _context.ProfileWatchStates
+                .Where(ws => ws.ProfileId == profileId.Value && ws.SeasonId.HasValue && seasonIds.Contains(ws.SeasonId.Value))
+                .ToListAsync();
         }
 
-        var dtos = seasons.Select(sea => new SeasonDto
+        var episodeRatingsById = watchStates
+            .Where(ws => ws.EpisodeId.HasValue && ws.UserRating.HasValue)
+            .GroupBy(ws => ws.EpisodeId!.Value)
+            .ToDictionary(group => group.Key, group => group.First().UserRating!.Value);
+        var seasonRatingsById = seasonRatings
+            .Where(ws => ws.SeasonId.HasValue && ws.UserRating.HasValue)
+            .GroupBy(ws => ws.SeasonId!.Value)
+            .ToDictionary(group => group.Key, group => group.First().UserRating);
+
+        var dtos = seasons.Select(sea =>
         {
-            Id = sea.Id,
-            SeasonNumber = sea.SeasonNumber,
-            Name = sea.Name,
-            Overview = sea.Overview,
-            PosterPath = sea.PosterPath,
-            PosterUrl = BuildTmdbImageUrl(sea.PosterPath, "w342"),
-            EpisodeCount = sea.EpisodeCount,
-            AirDate = sea.AirDate,
-            TmdbRating = sea.TmdbRating,
-            EpisodesSeen = watchStates.Count(ws => ws.EpisodeId.HasValue
-                && sea.Episodes.Any(e => e.Id == ws.EpisodeId.Value)
-                && ws.State == WatchState.Seen),
-            Episodes = sea.Episodes.Select(ep =>
+            var rating = RatingCoverageCalculator.CalculateSeason(
+                sea.EpisodeCount,
+                sea.Episodes.Select(ep => ep.Id),
+                episodeRatingsById,
+                seasonRatingsById.GetValueOrDefault(sea.Id));
+
+            return new SeasonDto
             {
-                var ws = watchStates.FirstOrDefault(w => w.EpisodeId == ep.Id);
-                return new EpisodeDto
+                Id = sea.Id,
+                SeasonNumber = sea.SeasonNumber,
+                Name = sea.Name,
+                Overview = sea.Overview,
+                PosterPath = sea.PosterPath,
+                PosterUrl = BuildTmdbImageUrl(sea.PosterPath, "w342"),
+                EpisodeCount = sea.EpisodeCount,
+                AirDate = sea.AirDate,
+                TmdbRating = sea.TmdbRating,
+                EpisodesSeen = watchStates.Count(ws => ws.EpisodeId.HasValue
+                    && sea.Episodes.Any(e => e.Id == ws.EpisodeId.Value)
+                    && ws.State == WatchState.Seen),
+                UserRating = rating.Rating,
+                UserRatingIsAutomatic = rating.IsAutomatic,
+                Episodes = sea.Episodes.Select(ep =>
                 {
-                    Id = ep.Id,
-                    EpisodeNumber = ep.EpisodeNumber,
-                    Name = ep.Name,
-                    Overview = ep.Overview,
-                    StillPath = ep.StillPath,
-                    StillUrl = BuildTmdbImageUrl(ep.StillPath, "w300"),
-                    AirDate = ep.AirDate,
-                    Runtime = ep.Runtime,
-                    TmdbRating = ep.TmdbRating,
-                    State = ws?.State ?? WatchState.Unseen,
-                    IsManualOverride = ws?.IsManualOverride ?? false
-                };
-            }).ToList()
+                    var ws = watchStates.FirstOrDefault(w => w.EpisodeId == ep.Id);
+                    return new EpisodeDto
+                    {
+                        Id = ep.Id,
+                        EpisodeNumber = ep.EpisodeNumber,
+                        Name = ep.Name,
+                        Overview = ep.Overview,
+                        StillPath = ep.StillPath,
+                        StillUrl = BuildTmdbImageUrl(ep.StillPath, "w300"),
+                        AirDate = ep.AirDate,
+                        Runtime = ep.Runtime,
+                        TmdbRating = ep.TmdbRating,
+                        State = ws?.State ?? WatchState.Unseen,
+                        IsManualOverride = ws?.IsManualOverride ?? false
+                    };
+                }).ToList()
+            };
         }).ToList();
 
         return ServiceResult<List<SeasonDto>>.Ok(dtos);

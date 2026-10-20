@@ -12,7 +12,7 @@ public interface IWatchlistService
     Task<ServiceResult> DeleteWatchlistAsync(int currentUserId, int id);
     Task<ServiceResult> LeaveWatchlistAsync(int currentUserId, int id);
     Task<ServiceResult> CompleteWatchlistAsync(int currentUserId, int id);
-    Task<ServiceResult> AddItemAsync(int currentUserId, int watchlistId, AddWatchlistItemDto dto);
+    Task<ServiceResult> AddItemAsync(int currentUserId, int watchlistId, AddWatchlistItemDto dto, int? profileId);
     Task<ServiceResult> UpdateItemAsync(int currentUserId, int watchlistId, int itemId, UpdateWatchlistItemDto dto);
     Task<ServiceResult> DeleteItemAsync(int currentUserId, int watchlistId, int itemId);
     Task<ServiceResult> ReorderItemsAsync(int currentUserId, int watchlistId, ReorderWatchlistItemsDto dto);
@@ -26,5 +26,5 @@ public interface IWatchlistService
     Task<ServiceResult> RejectAccessRequestAsync(int currentUserId, int requestId);
     Task<ServiceResult> SetDefaultWatchlistAsync(int currentUserId, SetDefaultWatchlistDto dto);
     Task<ServiceResult<WatchlistExportDto>> ExportWatchlistAsync(int currentUserId, int watchlistId);
-    Task<ServiceResult<WatchlistImportResultDto>> ImportWatchlistAsync(int currentUserId, WatchlistImportDto dto);
+    Task<ServiceResult<WatchlistImportResultDto>> ImportWatchlistAsync(int currentUserId, WatchlistImportDto dto, int? profileId);
 }
