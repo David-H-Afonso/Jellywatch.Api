@@ -441,7 +441,9 @@ public partial class MetadataResolutionService : IMetadataResolutionService
 
     public async Task<int> RefreshAllMetadataAsync()
     {
-        var mediaItems = await _context.MediaItems.ToListAsync();
+        var mediaItems = await _context.MediaItems
+            .Where(item => !item.SkipBulkMetadataRefresh)
+            .ToListAsync();
         var count = 0;
         foreach (var item in mediaItems)
         {

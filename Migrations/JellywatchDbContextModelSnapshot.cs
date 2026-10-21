@@ -138,6 +138,12 @@ namespace Jellywatch.Api.Migrations
                     b.Property<int>("Failed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("FailureDetailsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("[]");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
@@ -685,6 +691,12 @@ namespace Jellywatch.Api.Migrations
                     b.Property<string>("ReleaseDate")
                         .HasColumnType("TEXT")
                         .HasColumnName("release_date");
+
+                    b.Property<bool>("SkipBulkMetadataRefresh")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("skip_bulk_metadata_refresh");
 
                     b.Property<string>("Status")
                         .HasColumnType("TEXT")

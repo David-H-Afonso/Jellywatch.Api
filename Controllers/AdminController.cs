@@ -85,6 +85,15 @@ public class AdminController : BaseApiController
         return ToActionResult(result);
     }
 
+    [HttpPatch("media/{id:int}/bulk-metadata-refresh")]
+    public async Task<IActionResult> SetBulkMetadataRefreshIgnored(
+        int id,
+        [FromBody] SetBulkMetadataRefreshIgnoredDto dto)
+    {
+        var result = await _adminService.SetBulkMetadataRefreshIgnoredAsync(CurrentUserId, id, dto);
+        return ToActionResult(result);
+    }
+
     [HttpPost("media/{id:int}/identify")]
     public async Task<IActionResult> IdentifyMediaItem(int id, [FromBody] IdentifyMediaItemDto dto)
     {

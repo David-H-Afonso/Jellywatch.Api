@@ -257,6 +257,26 @@ public class AdminService : IAdminService
         return ServiceResult<object>.Ok(new { message = "Refresh complete", title = mediaItem.Title });
     }
 
+    public async Task<ServiceResult<object>> SetBulkMetadataRefreshIgnoredAsync(
+        int? currentUserId,
+        int id,
+        SetBulkMetadataRefreshIgnoredDto dto)
+    {
+        if (!await IsAdminAsync(currentUserId))
+            return ServiceResult<object>.Fail("Forbidden", 403);
+
+        var mediaItem = await _context.MediaItems.FindAsync(id);
+        if (mediaItem is null) return ServiceResult<object>.Fail("Not found", 404);
+
+        mediaItem.SkipBulkMetadataRefresh = dto.Ignored;
+        await _context.SaveChangesAsync();
+        return ServiceResult<object>.Ok(new
+        {
+            mediaItemId = mediaItem.Id,
+            ignored = mediaItem.SkipBulkMetadataRefresh,
+        });
+    }
+
     public async Task<ServiceResult<IdentifyMediaItemResultDto>> IdentifyMediaItemAsync(
         int? currentUserId,
         int id,

@@ -21,6 +21,7 @@ public class MediaItem
     public string? Genres { get; set; }  // Comma-separated genre list from TMDB
     public string? CastNames { get; set; } // Semicolon-separated cast names from TMDB
     public string? DirectorNames { get; set; } // Semicolon-separated director names from TMDB
+    public bool SkipBulkMetadataRefresh { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

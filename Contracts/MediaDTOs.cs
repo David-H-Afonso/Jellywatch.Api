@@ -46,6 +46,7 @@ public class SeriesDetailDto
     public bool IncludeInDashboard { get; set; }
     public bool ExcludeFromDashboard { get; set; }
     public bool IsInDashboard { get; set; }
+    public bool SkipBulkMetadataRefresh { get; set; }
 }
 
 public class MovieListDto
@@ -88,6 +89,7 @@ public class MovieDetailDto
     public TranslationDto? SpanishTranslation { get; set; }
     public bool IsBlocked { get; set; }
     public DateTime? WatchedAt { get; set; }
+    public bool SkipBulkMetadataRefresh { get; set; }
 }
 
 public class SeasonDto

@@ -275,6 +275,7 @@ public class MediaQueryService : IMediaQueryService
             IncludeInDashboard = includeInDashboard,
             ExcludeFromDashboard = excludeFromDashboard,
             IsInDashboard = isInDashboard,
+            SkipBulkMetadataRefresh = series.MediaItem.SkipBulkMetadataRefresh,
             Ratings = series.MediaItem.ExternalRatings.Select(r => new ExternalRatingDto
             {
                 Provider = r.Provider,
@@ -802,6 +803,7 @@ public class MediaQueryService : IMediaQueryService
             WatchedAt = watchedAt,
             IsBlocked = profileId.HasValue && await _context.ProfileMediaBlocks
                 .AnyAsync(b => b.ProfileId == profileId.Value && b.MediaItemId == movie.MediaItemId),
+            SkipBulkMetadataRefresh = movie.MediaItem.SkipBulkMetadataRefresh,
             Ratings = movie.MediaItem.ExternalRatings.Select(r => new ExternalRatingDto
             {
                 Provider = r.Provider,

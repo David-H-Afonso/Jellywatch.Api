@@ -11,6 +11,7 @@ public sealed class BulkMetadataJob
     public int Succeeded { get; set; }
     public int Failed { get; set; }
     public string? LastError { get; set; }
+    public string FailureDetailsJson { get; set; } = "[]";
     public DateTime CreatedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
 }

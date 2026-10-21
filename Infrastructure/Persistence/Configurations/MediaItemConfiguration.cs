@@ -26,6 +26,7 @@ public class MediaItemConfiguration : IEntityTypeConfiguration<MediaItem>
         e.Property(x => x.Genres).HasColumnName("genres");
         e.Property(x => x.CastNames).HasColumnName("cast_names");
         e.Property(x => x.DirectorNames).HasColumnName("director_names");
+        e.Property(x => x.SkipBulkMetadataRefresh).HasColumnName("skip_bulk_metadata_refresh").HasDefaultValue(false);
         e.Property(x => x.CreatedAt).HasColumnName("created_at");
         e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
         e.HasIndex(x => x.TmdbId);
