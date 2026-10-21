@@ -160,10 +160,16 @@ public class ActivityHistoryService : IActivityHistoryService
                         season.EpisodeCount,
                         season.Episodes.Select(episode => episode.Id),
                         episodeRatingsById,
-                        seasonRatingsById.GetValueOrDefault(season.Id)))
+                        seasonRatingsById.GetValueOrDefault(season.Id),
+                        RatingCoverageCalculator.HasAiredEpisode(
+                            season.AirDate,
+                            season.Episodes.Select(episode => episode.AirDate))))
                     .ToList();
-                ratedSeasonCount = seasonCalculations.Count(season => season.IsComplete);
-                totalSeasonCount = seasonCalculations.Count;
+                var eligibleSeasonCalculations = seasonCalculations
+                    .Where(season => season.IsEligible)
+                    .ToList();
+                ratedSeasonCount = eligibleSeasonCalculations.Count(season => season.IsComplete);
+                totalSeasonCount = eligibleSeasonCalculations.Count;
                 ratingStatus = RatingCoverageCalculator.GetSeriesStatus(
                     seasonCalculations,
                     userRating.HasValue);

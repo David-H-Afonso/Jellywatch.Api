@@ -287,7 +287,10 @@ public class MediaQueryService : IMediaQueryService
                     sea.EpisodeCount,
                     sea.Episodes.Select(ep => ep.Id),
                     episodeRatingsById,
-                    seasonRatingsById.GetValueOrDefault(sea.Id));
+                    seasonRatingsById.GetValueOrDefault(sea.Id),
+                    RatingCoverageCalculator.HasAiredEpisode(
+                        sea.AirDate,
+                        sea.Episodes.Select(ep => ep.AirDate)));
 
                 return new SeasonDto
                 {
@@ -382,7 +385,10 @@ public class MediaQueryService : IMediaQueryService
                 sea.EpisodeCount,
                 sea.Episodes.Select(ep => ep.Id),
                 episodeRatingsById,
-                seasonRatingsById.GetValueOrDefault(sea.Id));
+                seasonRatingsById.GetValueOrDefault(sea.Id),
+                RatingCoverageCalculator.HasAiredEpisode(
+                    sea.AirDate,
+                    sea.Episodes.Select(ep => ep.AirDate)));
 
             return new SeasonDto
             {
