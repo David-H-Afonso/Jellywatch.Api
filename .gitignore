@@ -197,7 +197,12 @@ AGENTS.md
 # Local secrets, SQLite state and test evidence
 .env.*
 !.env.example
+!.env.*.example
+/.local/
+*.casaos.local.yml
+*.casaos.local.yaml
 appsettings.Local.json
+appsettings.*.local.json
 *.key
 *.pem
 *.pfx

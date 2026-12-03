@@ -1,6 +1,6 @@
 # Jellywatch API
 
-[English](README.md) · [Español](README.es.md) · [Actions](https://github.com/David-H-Afonso/Jellywatch.Api/actions) · [Releases](https://github.com/David-H-Afonso/Jellywatch.Api/releases)
+[English](README.md) · [Español](README.es.md) · [Web client](https://github.com/David-H-Afonso/Jellywatch.Front) · [Actions](https://github.com/David-H-Afonso/Jellywatch.Api/actions) · [Releases](https://github.com/David-H-Afonso/Jellywatch.Api/releases)
 
 RESTful API for tracking Jellyfin watch activity with automatic metadata enrichment from TMDB, TVMaze, and OMDb.
 
@@ -33,6 +33,8 @@ RESTful API for tracking Jellyfin watch activity with automatic metadata enrichm
 ## Installation
 
 ```bash
+git clone https://github.com/David-H-Afonso/Jellywatch.Api.git
+cd Jellywatch.Api
 cp .env.example .env
 dotnet restore Jellywatch.Api.sln
 ```

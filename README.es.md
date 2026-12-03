@@ -1,6 +1,6 @@
 # Jellywatch API
 
-[English](README.md) · [Español](README.es.md) · [Actions](https://github.com/David-H-Afonso/Jellywatch.Api/actions) · [Versiones](https://github.com/David-H-Afonso/Jellywatch.Api/releases)
+[English](README.md) · [Español](README.es.md) · [Cliente web](https://github.com/David-H-Afonso/Jellywatch.Front) · [Actions](https://github.com/David-H-Afonso/Jellywatch.Api/actions) · [Versiones](https://github.com/David-H-Afonso/Jellywatch.Api/releases)
 
 Jellywatch registra la actividad de reproducción de Jellyfin por usuario y perfil.
 Incluye historial, estrenos, estadísticas, importación de datos y metadatos de
@@ -11,6 +11,8 @@ TMDB, TVMaze y OMDb. Usa ASP.NET Core, EF Core y SQLite.
 Instala el [SDK de .NET 9](https://dotnet.microsoft.com/download/dotnet/9.0).
 
 ```sh
+git clone https://github.com/David-H-Afonso/Jellywatch.Api.git
+cd Jellywatch.Api
 cp .env.example .env
 dotnet restore Jellywatch.Api.sln
 ```
