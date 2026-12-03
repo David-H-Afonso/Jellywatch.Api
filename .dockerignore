@@ -1,0 +1,15 @@
+.git
+**/bin
+**/obj
+**/TestResults
+**/.tmp
+**/.env
+**/.env.*
+**/appsettings.Local.json
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.key
+**/*.pem
+**/*.lscache
+tests

@@ -171,7 +171,8 @@ public sealed class HouseholdOAuthService : IHouseholdOAuthService
         }
 
         authorizationCode.ConsumedAt = now;
-        var result = CreateTokenPair(authorizationCode.Connection, authorizationCode.Connection.Profile.DisplayName, Guid.NewGuid().ToString("N"), now);
+        var result = CreateTokenPair(authorizationCode.Connection, authorizationCode.Connection.Profile.DisplayName,
+            Guid.NewGuid().ToString("N"), now, request.PersistentRefreshGrant);
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
         return HouseholdOperationResult<HouseholdTokenResponse>.Ok(result);
@@ -210,25 +211,32 @@ public sealed class HouseholdOAuthService : IHouseholdOAuthService
             return InvalidGrant("The refresh token is invalid or expired.");
         }
 
-        refreshToken.RevokedAt = now;
-        var result = CreateTokenPair(refreshToken.Connection, refreshToken.Connection.Profile.DisplayName, refreshToken.FamilyId, now);
-        refreshToken.ReplacedByTokenId = _context.HouseholdRefreshTokens.Local
-            .Where(x => x.ConnectionId == refreshToken.ConnectionId && x.Id != refreshToken.Id)
-            .OrderByDescending(x => x.CreatedAt)
-            .Select(x => x.Id)
-            .First();
+        var persistent = request.PersistentRefreshGrant || refreshToken.ExpiresAt == DateTime.MaxValue;
+        if (persistent) refreshToken.ExpiresAt = DateTime.MaxValue;
+        var result = CreateTokenPair(refreshToken.Connection, refreshToken.Connection.Profile.DisplayName, refreshToken.FamilyId,
+            now, persistent, persistent ? request.RefreshToken : null);
+        if (!persistent)
+        {
+            refreshToken.RevokedAt = now;
+            refreshToken.ReplacedByTokenId = _context.HouseholdRefreshTokens.Local
+                .Where(x => x.ConnectionId == refreshToken.ConnectionId && x.Id != refreshToken.Id)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => x.Id)
+                .First();
+        }
 
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
         return HouseholdOperationResult<HouseholdTokenResponse>.Ok(result);
     }
 
-    private HouseholdTokenResponse CreateTokenPair(HouseholdConnection connection, string displayName, string familyId, DateTime now)
+    private HouseholdTokenResponse CreateTokenPair(HouseholdConnection connection, string displayName, string familyId,
+        DateTime now, bool persistent, string? existingRefreshToken = null)
     {
         var accessMinutes = Math.Clamp(_settings.AccessTokenMinutes, 1, 60);
         var refreshDays = Math.Clamp(_settings.RefreshTokenDays, 1, 90);
         var accessRaw = HouseholdTokenProtector.Create("jwha_", 32);
-        var refreshRaw = HouseholdTokenProtector.Create("jwhr_", 48);
+        var refreshRaw = existingRefreshToken ?? HouseholdTokenProtector.Create("jwhr_", 48);
 
         _context.HouseholdAccessTokens.Add(new HouseholdAccessToken
         {
@@ -237,14 +245,17 @@ public sealed class HouseholdOAuthService : IHouseholdOAuthService
             CreatedAt = now,
             ExpiresAt = now.AddMinutes(accessMinutes),
         });
-        _context.HouseholdRefreshTokens.Add(new HouseholdRefreshToken
+        if (existingRefreshToken is null)
         {
-            ConnectionId = connection.Id,
-            TokenHash = HouseholdTokenProtector.Hash(refreshRaw),
-            FamilyId = familyId,
-            CreatedAt = now,
-            ExpiresAt = now.AddDays(refreshDays),
-        });
+            _context.HouseholdRefreshTokens.Add(new HouseholdRefreshToken
+            {
+                ConnectionId = connection.Id,
+                TokenHash = HouseholdTokenProtector.Hash(refreshRaw),
+                FamilyId = familyId,
+                CreatedAt = now,
+                ExpiresAt = persistent ? DateTime.MaxValue : now.AddDays(refreshDays),
+            });
+        }
 
         connection.LastUsedAt = now;
         connection.UpdatedAt = now;
@@ -254,6 +265,7 @@ public sealed class HouseholdOAuthService : IHouseholdOAuthService
             ExpiresIn = accessMinutes * 60,
             RefreshToken = refreshRaw,
             RefreshExpiresIn = refreshDays * 86400,
+            PersistentRefreshGrant = persistent,
             Scope = connection.GrantedScopes,
             ConnectionId = connection.Id,
             Account = new HouseholdAccountDto { Id = connection.AccountId, DisplayName = displayName },

@@ -1,5 +1,7 @@
 # Jellywatch API
 
+[English](README.md) · [Español](README.es.md) · [Actions](https://github.com/David-H-Afonso/Jellywatch.Api/actions) · [Releases](https://github.com/David-H-Afonso/Jellywatch.Api/releases)
+
 RESTful API for tracking Jellyfin watch activity with automatic metadata enrichment from TMDB, TVMaze, and OMDb.
 
 ## Features
@@ -31,29 +33,53 @@ RESTful API for tracking Jellyfin watch activity with automatic metadata enrichm
 ## Installation
 
 ```bash
-cd Jellywatch.Api
 cp .env.example .env
-# Edit .env with your API keys
-dotnet restore
-dotnet ef database update
+dotnet restore Jellywatch.Api.sln
 ```
 
-## Development
+Use `Copy-Item .env.example .env` on PowerShell. Set `JWT_SECRET_KEY` to a unique
+random signing key, and `DATABASE_PATH` to a writable SQLite file for this instance.
+Only configure Jellyfin and metadata keys needed by your local environment. The
+API loads `.env` and applies SQLite migrations at startup.
 
 ```bash
-dotnet run
-# API available at https://localhost:5001
-# Swagger UI at https://localhost:5001/swagger
+dotnet run --project Jellywatch.Api.csproj --launch-profile http
 ```
+
+The HTTP profile listens on **http://localhost:5011**. Open `/swagger` for the
+API reference. `/health` reports database and Jellyfin health separately and
+returns 503 if either component is unavailable.
 
 ## Production (Docker)
 
-```bash
-docker build -t jellywatch-api .
-docker run -p 5000:5000 -v jellywatch-data:/app/data jellywatch-api
+Use the versioned `ghcr.io/david-h-afonso/jellywatch-api:<version>` image in your
+Compose project. The container listens on port **8080**. Set `DATABASE_PATH`
+inside `/app/data` and keep that directory mounted for SQLite and image storage.
+Store the JWT secret, Jellyfin key and optional metadata keys in the server
+environment. Back up the data before upgrading.
+
+## Build, test and publish
+
+```sh
+dotnet build Jellywatch.Api.sln --configuration Release
+dotnet test Jellywatch.Api.sln --configuration Release --no-build
+node scripts/versioning/cli.mjs install
 ```
 
-See the root `docker-compose.casaos.yml` for CasaOS deployment.
+Node.js 22+ is required only for the [commit versioning tools](scripts/versioning/README.md).
+The tests in `tests/Jellywatch.Api.Tests` run with disposable data. Actions validate
+every commit, test the project, and publish the verified `main` HEAD and a matching
+GitHub release. Pushes to `ci/*` build an image without publishing it.
+
+For startup errors, check the JWT key and SQLite permissions. If health reports
+Jellyfin unavailable, check `JELLYFIN_BASE_URL` and `JELLYFIN_API_KEY` from the
+API host. Use [GitHub Issues](https://github.com/David-H-Afonso/Jellywatch.Api/issues)
+to report reproducible errors.
+
+## Household connection
+
+[Household integration](docs/household-integration.md) covers the exact callback
+allowlist, grants without time-based expiry, access scopes and manual revocation.
 
 ## API Endpoints
 
@@ -141,12 +167,13 @@ Configuration via `appsettings.json` or environment variables:
 
 | Setting                         | Description          |
 | ------------------------------- | -------------------- |
-| `JellyfinSettings:BaseUrl`      | Jellyfin server URL  |
+| `JellyfinSettings:BaseUrl` / `JELLYFIN_BASE_URL` | Jellyfin server URL |
 | `JellyfinSettings:ApiKey`       | Jellyfin API key     |
 | `TmdbSettings:ApiKey`           | TMDB API key         |
 | `OmdbSettings:ApiKey`           | OMDb API key         |
-| `JwtSettings:SecretKey`         | JWT signing key      |
-| `DatabaseSettings:DatabasePath` | SQLite database path |
+| `JwtSettings:SecretKey` / `JWT_SECRET_KEY` | JWT signing key |
+| `DatabaseSettings:DatabasePath` / `DATABASE_PATH` | SQLite database path |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated browser origins for production |
 | `WebPush:Enabled` | Enable VAPID push registration and delivery (default `true`; delivery also needs VAPID keys) |
 | `WebPush:PublicKey` / `WebPush:PrivateKey` / `WebPush:Subject` | Server-side Web Push VAPID configuration |
 | `WebPush:MetadataRefreshEnabled` | Enable daily full-library metadata refresh (default `true`, independent of Push) |
