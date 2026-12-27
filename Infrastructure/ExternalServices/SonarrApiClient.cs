@@ -37,16 +37,19 @@ public class SonarrApiClient : IArrAvailabilityClient
 
     public async Task<ArrMediaStatus?> GetSeriesStatusAsync(int tvdbId)
     {
-        return await QuerySonarrAsync($"tvdbId={tvdbId}", tvdbId.ToString());
+        return await QuerySonarrAsync($"tvdbId={tvdbId}", tvdbId.ToString(), series => series.TvdbId == tvdbId);
     }
 
-    /// <summary>Fallback lookup for series that don't have a TVDB ID — Sonarr v4+ supports tmdbId.</summary>
+    /// <summary>Fallback lookup for series that don't have a TVDB ID or are stored under a different one.</summary>
     public async Task<ArrMediaStatus?> GetSeriesStatusByTmdbAsync(int tmdbId)
     {
-        return await QuerySonarrAsync($"tmdbId={tmdbId}", $"tmdb:{tmdbId}");
+        return await QuerySonarrAsync($"tmdbId={tmdbId}", $"tmdb:{tmdbId}", series => series.TmdbId == tmdbId);
     }
 
-    private async Task<ArrMediaStatus?> QuerySonarrAsync(string queryParam, string logLabel)
+    private async Task<ArrMediaStatus?> QuerySonarrAsync(
+        string queryParam,
+        string logLabel,
+        Func<SonarrSeriesResponse, bool> matches)
     {
         if (!IsConfigured) return null;
 
@@ -67,10 +70,12 @@ public class SonarrApiClient : IArrAvailabilityClient
             var json = await response.Content.ReadAsStringAsync();
             var seriesList = JsonSerializer.Deserialize<List<SonarrSeriesResponse>>(json, JsonOptions);
 
-            if (seriesList is null || seriesList.Count == 0)
+            // Sonarr answers with its whole library when it does not know the filter, so the
+            // first entry can be a completely different series.
+            var series = seriesList?.FirstOrDefault(matches);
+            if (series is null)
                 return null;
 
-            var series = seriesList[0];
             var stats = series.Statistics;
 
             return new ArrMediaStatus(
@@ -93,6 +98,8 @@ public class SonarrApiClient : IArrAvailabilityClient
 
     private sealed class SonarrSeriesResponse
     {
+        public int TvdbId { get; set; }
+        public int TmdbId { get; set; }
         public string? Title { get; set; }
         public bool Monitored { get; set; }
         public string? Status { get; set; }

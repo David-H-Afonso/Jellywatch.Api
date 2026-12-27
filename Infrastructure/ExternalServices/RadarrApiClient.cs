@@ -50,10 +50,10 @@ public class RadarrApiClient : IArrAvailabilityClient
             var json = await response.Content.ReadAsStringAsync();
             var movies = JsonSerializer.Deserialize<List<RadarrMovieResponse>>(json, JsonOptions);
 
-            if (movies is null || movies.Count == 0)
+            var movie = movies?.FirstOrDefault(candidate => candidate.TmdbId == tmdbId);
+            if (movie is null)
                 return null;
 
-            var movie = movies[0];
             return new ArrMediaStatus(
                 IsMonitored: movie.Monitored,
                 HasFile: movie.HasFile,
@@ -80,6 +80,7 @@ public class RadarrApiClient : IArrAvailabilityClient
 
     private sealed class RadarrMovieResponse
     {
+        public int TmdbId { get; set; }
         public string? Title { get; set; }
         public bool Monitored { get; set; }
         public bool HasFile { get; set; }

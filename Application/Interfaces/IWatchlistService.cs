@@ -17,6 +17,7 @@ public interface IWatchlistService
     Task<ServiceResult> DeleteItemAsync(int currentUserId, int watchlistId, int itemId);
     Task<ServiceResult> ReorderItemsAsync(int currentUserId, int watchlistId, ReorderWatchlistItemsDto dto);
     Task<ServiceResult<WatchlistInvitationDto>> InviteMemberAsync(int currentUserId, int watchlistId, InviteWatchlistMemberDto dto);
+    Task<ServiceResult> CancelInvitationAsync(int currentUserId, int watchlistId, int invitationId);
     Task<ServiceResult> AcceptInvitationAsync(int currentUserId, int invitationId);
     Task<ServiceResult> RejectInvitationAsync(int currentUserId, int invitationId);
     Task<ServiceResult> UpdateMemberAsync(int currentUserId, int watchlistId, int memberId, UpdateWatchlistMemberDto dto);

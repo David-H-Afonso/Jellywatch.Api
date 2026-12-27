@@ -130,6 +130,53 @@ public class WatchlistProfileStateTests
         Assert.True(state.IncludeInDashboard);
     }
 
+    [Fact]
+    public async Task PendingInvitationsAreShownToWhoCanInviteAndCanBeCancelled()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<JellywatchDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var db = new JellywatchDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var owner = new User { Username = "owner", JellyfinUserId = "jf-owner" };
+        var guest = new User { Username = "guest", JellyfinUserId = "jf-guest" };
+        var invited = new User { Username = "invited", JellyfinUserId = "jf-invited" };
+        db.Users.AddRange(owner, guest, invited);
+        await db.SaveChangesAsync();
+        var watchlist = new Watchlist { Name = "Shared", OwnerUserId = owner.Id };
+        db.Watchlists.Add(watchlist);
+        await db.SaveChangesAsync();
+        db.WatchlistMembers.AddRange(
+            new WatchlistMember { WatchlistId = watchlist.Id, UserId = owner.Id, Role = WatchlistRole.Owner },
+            new WatchlistMember { WatchlistId = watchlist.Id, UserId = guest.Id, Role = WatchlistRole.Member });
+        await db.SaveChangesAsync();
+
+        using var provider = CreateServiceProvider(options);
+        var service = new WatchlistService(
+            db,
+            metadata: null!,
+            playlistSync: new PlaylistSyncStub(),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<WatchlistService>.Instance);
+        var invitation = await service.InviteMemberAsync(
+            owner.Id,
+            watchlist.Id,
+            new InviteWatchlistMemberDto { UserId = invited.Id, Role = WatchlistRole.Member });
+
+        var seenByOwner = await service.GetWatchlistAsync(owner.Id, watchlist.Id, null);
+        var seenByGuest = await service.GetWatchlistAsync(guest.Id, watchlist.Id, null);
+        Assert.Equal("invited", Assert.Single(seenByOwner.Data!.SentInvitations).Username);
+        Assert.Empty(seenByGuest.Data!.SentInvitations);
+
+        Assert.Equal(403, (await service.CancelInvitationAsync(guest.Id, watchlist.Id, invitation.Data!.Id)).StatusCode);
+        Assert.True((await service.CancelInvitationAsync(owner.Id, watchlist.Id, invitation.Data!.Id)).Success);
+        Assert.Empty((await service.GetWatchlistAsync(owner.Id, watchlist.Id, null)).Data!.SentInvitations);
+        Assert.Equal(404, (await service.AcceptInvitationAsync(invited.Id, invitation.Data!.Id)).StatusCode);
+    }
+
     private static ServiceProvider CreateServiceProvider(DbContextOptions<JellywatchDbContext> options)
     {
         var services = new ServiceCollection();

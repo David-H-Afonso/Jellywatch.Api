@@ -69,7 +69,7 @@ public class MediaAvailabilityController : BaseApiController
             if (mediaItem.TvdbId.HasValue)
                 status = await _sonarr.GetSeriesStatusAsync(mediaItem.TvdbId.Value);
 
-            // Sonarr v4+ supports tmdbId lookup — use as fallback when TvdbId is absent or not found
+            // Use the TMDB id as fallback when the TVDB id is absent or not found
             if (status is null && mediaItem.TmdbId.HasValue)
                 status = await _sonarr.GetSeriesStatusByTmdbAsync(mediaItem.TmdbId.Value);
 

@@ -206,6 +206,21 @@ public class WatchlistsController : BaseApiController
         return Ok(result.Data);
     }
 
+    [HttpDelete("{id:int}/invitations/{invitationId:int}")]
+    public async Task<IActionResult> CancelInvitation(int id, int invitationId)
+    {
+        var userId = CurrentUserId;
+        if (!userId.HasValue) return Unauthorized();
+
+        var result = await _watchlistService.CancelInvitationAsync(userId.Value, id, invitationId);
+        if (!result.Success)
+        {
+            if (result.StatusCode == 403) return Forbid();
+            return StatusCode(result.StatusCode ?? 400, new { message = result.Error });
+        }
+        return NoContent();
+    }
+
     [HttpPost("invitations/{invitationId:int}/accept")]
     public async Task<IActionResult> AcceptInvitation(int invitationId)
     {

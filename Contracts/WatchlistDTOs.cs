@@ -33,6 +33,19 @@ public class WatchlistDetailDto : WatchlistSummaryDto
 {
     public new List<WatchlistMemberDto> Members { get; set; } = new();
     public List<WatchlistItemDto> Items { get; set; } = new();
+    /// <summary>Invitations nobody has answered yet. Only filled in for members who can invite.</summary>
+    public List<WatchlistSentInvitationDto> SentInvitations { get; set; } = new();
+}
+
+public class WatchlistSentInvitationDto
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public string? AvatarUrl { get; set; }
+    public WatchlistRole Role { get; set; }
+    public string InvitedByUsername { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
 }
 
 public class WatchlistPermissionsDto

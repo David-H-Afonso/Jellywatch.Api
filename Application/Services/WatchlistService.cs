@@ -435,6 +435,23 @@ public class WatchlistService : IWatchlistService
         });
     }
 
+    public async Task<ServiceResult> CancelInvitationAsync(int currentUserId, int watchlistId, int invitationId)
+    {
+        var member = await GetMemberAsync(watchlistId, currentUserId);
+        if (member is null || !EffectivePermissions(member).CanInviteMembers) return ServiceResult.Fail("Forbidden", 403);
+
+        var invitation = await _context.WatchlistInvitations
+            .FirstOrDefaultAsync(i => i.Id == invitationId
+                && i.WatchlistId == watchlistId
+                && i.Status == WatchlistInvitationStatus.Pending);
+        if (invitation is null) return ServiceResult.Fail("Invitation not found", 404);
+
+        _context.WatchlistInvitations.Remove(invitation);
+        await _context.SaveChangesAsync();
+
+        return ServiceResult.Ok();
+    }
+
     public async Task<ServiceResult> AcceptInvitationAsync(int currentUserId, int invitationId)
     {
         var invitation = await _context.WatchlistInvitations
@@ -746,6 +763,23 @@ public class WatchlistService : IWatchlistService
     {
         var permissions = member is not null ? EffectivePermissions(member) : new WatchlistPermissionsDto();
         var role = member?.Role ?? WatchlistRole.Member;
+        var sentInvitations = permissions.CanInviteMembers
+            ? await _context.WatchlistInvitations
+                .AsNoTracking()
+                .Where(i => i.WatchlistId == watchlist.Id && i.Status == WatchlistInvitationStatus.Pending)
+                .OrderBy(i => i.InvitedUser.Username)
+                .Select(i => new WatchlistSentInvitationDto
+                {
+                    Id = i.Id,
+                    UserId = i.InvitedUserId,
+                    Username = i.InvitedUser.Username,
+                    AvatarUrl = i.InvitedUser.AvatarUrl,
+                    Role = i.Role,
+                    InvitedByUsername = i.InvitedByUser.Username,
+                    CreatedAt = i.CreatedAt
+                })
+                .ToListAsync()
+            : new List<WatchlistSentInvitationDto>();
 
         return new WatchlistDetailDto
         {
@@ -763,6 +797,7 @@ public class WatchlistService : IWatchlistService
             CreatedAt = watchlist.CreatedAt,
             UpdatedAt = watchlist.UpdatedAt,
             Members = watchlist.Members.OrderBy(m => m.Role).ThenBy(m => m.User.Username).Select(MapMember).ToList(),
+            SentInvitations = sentInvitations,
             Items = await MapItemsAsync(watchlist.Items.OrderBy(i => i.Position).ToList(), userId, profileId, 0, new HashSet<int> { watchlist.Id })
         };
     }
