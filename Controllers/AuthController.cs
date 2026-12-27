@@ -1,11 +1,11 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Jellywatch.Api.Application.Interfaces;
+using Jellywatch.Api.Application.Services;
 using Jellywatch.Api.Contracts;
 using Jellywatch.Api.Infrastructure.Persistence;
-using Jellywatch.Api.Application.Interfaces;
-using Jellywatch.Api.Infrastructure.ExternalServices;
-using Jellywatch.Api.Domain.Entities;
 
 namespace Jellywatch.Api.Controllers;
 
@@ -14,19 +14,20 @@ public class AuthController : BaseApiController
 {
     private readonly JellywatchDbContext _context;
     private readonly IAuthService _authService;
-    private readonly IJellyfinApiClient _jellyfinClient;
-    private readonly ILogger<AuthController> _logger;
+    private readonly LoginThrottle _throttle;
 
-    public AuthController(JellywatchDbContext context, IAuthService authService, IJellyfinApiClient jellyfinClient, ILogger<AuthController> logger)
+    public AuthController(JellywatchDbContext context, IAuthService authService, LoginThrottle throttle)
     {
+        _throttle = throttle;
         _context = context;
         _authService = authService;
-        _jellyfinClient = jellyfinClient;
-        _logger = logger;
     }
+
+    private string? CurrentSessionId => User.FindFirst(AuthService.SessionClaim)?.Value;
 
     [AllowAnonymous]
     [HttpPost("login")]
+    [EnableRateLimiting("login")]
     public async Task<ActionResult<LoginResponse>> Login([FromBody] JellyfinLoginRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.ServerUrl) || string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
@@ -34,77 +35,15 @@ public class AuthController : BaseApiController
             return BadRequest(new { message = "ServerUrl, Username and Password are required." });
         }
 
-        var jellyfinResult = await _jellyfinClient.AuthenticateAsync(request.ServerUrl, request.Username, request.Password);
-        if (jellyfinResult == null)
+        if (!_throttle.TryEnter(request.Username))
         {
-            return Unauthorized(new { message = "Invalid Jellyfin credentials." });
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Too many attempts. Try again in a few minutes." });
         }
 
-        var user = await _context.Users
-            .Include(u => u.Profiles)
-            .FirstOrDefaultAsync(u => u.JellyfinUserId == jellyfinResult.UserId);
-
-        if (user == null)
-        {
-            user = new User
-            {
-                JellyfinUserId = jellyfinResult.UserId,
-                Username = jellyfinResult.Username,
-                IsAdmin = jellyfinResult.IsAdmin,
-                AvatarUrl = jellyfinResult.AvatarUrl,
-                JellyfinServerUrl = request.ServerUrl.TrimEnd('/')
-            };
-            _context.Users.Add(user);
-            await _context.SaveChangesAsync();
-
-            var defaultProfile = new Profile
-            {
-                UserId = user.Id,
-                JellyfinUserId = jellyfinResult.UserId,
-                DisplayName = jellyfinResult.Username,
-                IsJoint = false
-            };
-            _context.Profiles.Add(defaultProfile);
-            await _context.SaveChangesAsync();
-
-            user = await _context.Users.Include(u => u.Profiles).FirstAsync(u => u.Id == user.Id);
-        }
-        else
-        {
-            user.Username = jellyfinResult.Username;
-            user.IsAdmin = jellyfinResult.IsAdmin;
-            user.AvatarUrl = jellyfinResult.AvatarUrl;
-            user.JellyfinServerUrl = request.ServerUrl.TrimEnd('/');
-            await _context.SaveChangesAsync();
-
-            // Recreate the primary profile if it was deleted
-            var hasPrimaryProfile = user.Profiles.Any(p => p.JellyfinUserId == jellyfinResult.UserId && p.UserId == user.Id);
-            if (!hasPrimaryProfile)
-            {
-                var restoredProfile = new Profile
-                {
-                    UserId = user.Id,
-                    JellyfinUserId = jellyfinResult.UserId,
-                    DisplayName = jellyfinResult.Username,
-                    IsJoint = false
-                };
-                _context.Profiles.Add(restoredProfile);
-                await _context.SaveChangesAsync();
-
-                user = await _context.Users.Include(u => u.Profiles).FirstAsync(u => u.Id == user.Id);
-            }
-        }
-
-        var token = _authService.GenerateToken(user);
-
-        _logger.LogInformation("User {Username} (JellyfinId: {JellyfinId}) logged in successfully", user.Username, user.JellyfinUserId);
-
-        return Ok(new LoginResponse
-        {
-            UserId = user.Id,
-            Token = token,
-            IsAdmin = user.IsAdmin
-        });
+        var response = await _authService.LoginAsync(request, Request.Headers.UserAgent.ToString());
+        return response is null
+            ? Unauthorized(new { message = "Invalid Jellyfin credentials." })
+            : Ok(response);
     }
 
     [HttpGet("me")]
@@ -138,9 +77,32 @@ public class AuthController : BaseApiController
     }
 
     [HttpPost("logout")]
-    public IActionResult Logout()
+    public async Task<IActionResult> Logout()
     {
-        // JWT is stateless — client discards the token.
+        if (CurrentUserId is { } userId && CurrentSessionId is { } sessionId)
+            await _authService.RevokeSessionAsync(userId, sessionId);
         return Ok(new { message = "Logged out successfully." });
+    }
+
+    [HttpGet("sessions")]
+    public async Task<ActionResult<List<UserSessionDto>>> GetSessions()
+    {
+        if (CurrentUserId is not { } userId) return Unauthorized();
+        return Ok(await _authService.GetSessionsAsync(userId, CurrentSessionId));
+    }
+
+    [HttpDelete("sessions/{id}")]
+    public async Task<IActionResult> RevokeSession(string id)
+    {
+        if (CurrentUserId is not { } userId) return Unauthorized();
+        return await _authService.RevokeSessionAsync(userId, id) ? NoContent() : NotFound(new { message = "Session not found." });
+    }
+
+    [HttpDelete("sessions")]
+    public async Task<IActionResult> RevokeOtherSessions()
+    {
+        if (CurrentUserId is not { } userId) return Unauthorized();
+        await _authService.RevokeOtherSessionsAsync(userId, CurrentSessionId);
+        return NoContent();
     }
 }

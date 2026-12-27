@@ -26,14 +26,6 @@ public class UserContextMiddleware
             }
         }
 
-        if (!userId.HasValue && context.Request.Headers.TryGetValue("X-User-Id", out var headerUserId))
-        {
-            if (int.TryParse(headerUserId.FirstOrDefault(), out var parsedUserId))
-            {
-                userId = parsedUserId;
-            }
-        }
-
         if (userId.HasValue)
         {
             context.Items["UserId"] = userId.Value;

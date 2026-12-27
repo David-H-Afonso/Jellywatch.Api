@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -52,8 +54,10 @@ public class WebhookController : ControllerBase
         if (!string.IsNullOrEmpty(_settings.WebhookSecret))
         {
             var secret = Request.Headers["X-Webhook-Secret"].FirstOrDefault();
-            if (secret != _settings.WebhookSecret)
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(secret ?? string.Empty), Encoding.UTF8.GetBytes(_settings.WebhookSecret)))
             {
+                // Anyone can reach this endpoint: keep the rejection, not what they sent.
+                log.RawPayload = string.Empty;
                 _logger.LogWarning("Webhook request rejected — invalid secret");
                 log.EventType = "Rejected";
                 log.Success = false;

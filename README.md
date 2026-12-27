@@ -170,6 +170,8 @@ Configuration via `appsettings.json` or environment variables:
 | Setting                         | Description          |
 | ------------------------------- | -------------------- |
 | `JellyfinSettings:BaseUrl` / `JELLYFIN_BASE_URL` | Jellyfin server URL |
+| `JELLYFIN_ALLOWED_URLS` | Optional, comma-separated. Only these Jellyfin addresses can sign in; list every address people type. Empty: any server, but one other than `JELLYFIN_BASE_URL` can only create plain accounts |
+| `JELLYFIN_WEBHOOK_SECRET` | Optional. When set, webhooks must send it in the `X-Webhook-Secret` header |
 | `JellyfinSettings:ApiKey`       | Jellyfin API key     |
 | `TmdbSettings:ApiKey`           | TMDB API key         |
 | `OmdbSettings:ApiKey`           | OMDb API key         |

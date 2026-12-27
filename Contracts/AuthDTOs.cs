@@ -15,6 +15,15 @@ public class LoginResponse
     public bool IsAdmin { get; set; }
 }
 
+public class UserSessionDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string? Device { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime LastUsedAt { get; set; }
+    public bool IsCurrent { get; set; }
+}
+
 public class UserDto
 {
     public int Id { get; set; }

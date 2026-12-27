@@ -32,7 +32,10 @@ y `/health` separa el estado de SQLite y Jellyfin; devuelve 503 si alguno falla.
 ## Configuración e integración
 
 - `JELLYFIN_BASE_URL`, `JELLYFIN_API_KEY` y `JELLYFIN_WEBHOOK_SECRET` configuran la
-  conexión y los webhooks de Jellyfin. `CORS_ALLOWED_ORIGINS` admite orígenes
+  conexión y los webhooks de Jellyfin (el secreto llega en la cabecera `X-Webhook-Secret`).
+  `JELLYFIN_ALLOWED_URLS`, opcional y separada por comas, limita con qué direcciones de
+  Jellyfin se puede entrar. Vacía, admite cualquiera, pero una distinta de
+  `JELLYFIN_BASE_URL` solo puede crear cuentas nuevas sin permisos de administrador. `CORS_ALLOWED_ORIGINS` admite orígenes
   separados por comas.
 - `.env.example` enumera las opciones de metadatos y Web Push. Las claves de
   TMDB/OMDb y la privada de VAPID se guardan en la API. Web Push también requiere

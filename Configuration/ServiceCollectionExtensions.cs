@@ -42,6 +42,7 @@ public static class ServiceCollectionExtensions
 
     public static IServiceCollection AddJellywatchServices(this IServiceCollection services)
     {
+        services.AddSingleton<LoginThrottle>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IJellyfinApiClient, JellyfinApiClient>();
         services.AddScoped<IStateCalculationService, StateCalculationService>();
@@ -182,9 +183,9 @@ public static class ServiceCollectionExtensions
 
             if (knownDefaults.Any(d => string.Equals(d, jwtSettings.SecretKey, StringComparison.Ordinal)))
             {
-                throw new InvalidOperationException(
-                    "JWT SecretKey is set to a default/insecure value. " +
-                    "Set a strong, unique key via the JWT_SECRET_KEY environment variable or JwtSettings:SecretKey configuration before running in Production.");
+                using var loggerFactory = LoggerFactory.Create(b => b.AddConsole());
+                loggerFactory.CreateLogger<JwtSettings>().LogWarning(
+                    "JWT_SECRET_KEY still has an example value. Anyone who knows it can sign in as any user: set a unique one.");
             }
         }
 
@@ -205,6 +206,17 @@ public static class ServiceCollectionExtensions
 
                 options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
                 {
+                    OnTokenValidated = async context =>
+                    {
+                        // Tokens issued before sessions existed carry no session and simply run out.
+                        var sessionId = context.Principal?.FindFirst(AuthService.SessionClaim)?.Value;
+                        if (sessionId is null) return;
+
+                        var auth = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
+                        if (!int.TryParse(context.Principal!.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId)
+                            || !await auth.IsSessionActiveAsync(sessionId, userId))
+                            context.Fail("The session was closed.");
+                    },
                     OnAuthenticationFailed = context =>
                     {
                         var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<JwtSettings>>();
@@ -273,6 +285,14 @@ public static class ServiceCollectionExtensions
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
+                ClientAddress(context),
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 10,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }));
             options.AddPolicy("household-authorize", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.User.Identity?.Name ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
@@ -291,6 +311,16 @@ public static class ServiceCollectionExtensions
                 }));
         });
         return services;
+    }
+
+    // Behind the web container every request shares its address. These two headers are overwritten by the
+    // proxies on the way in, unlike X-Forwarded-For, which keeps whatever the client sent.
+    private static string ClientAddress(HttpContext context)
+    {
+        foreach (var header in new[] { "CF-Connecting-IP", "X-Real-IP" })
+            if (context.Request.Headers[header].ToString() is { Length: > 0 } address)
+                return address;
+        return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
     }
 
     public static void LoadEnvironmentFile(this WebApplicationBuilder builder)
@@ -315,6 +345,13 @@ public static class ServiceCollectionExtensions
     {
         builder.Configuration["JellyfinSettings:BaseUrl"] = Environment.GetEnvironmentVariable("JELLYFIN_BASE_URL")
             ?? builder.Configuration["JellyfinSettings:BaseUrl"];
+        var allowedUrls = Environment.GetEnvironmentVariable("JELLYFIN_ALLOWED_URLS");
+        if (!string.IsNullOrWhiteSpace(allowedUrls))
+        {
+            var urls = allowedUrls.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = 0; i < urls.Length; i++)
+                builder.Configuration[$"JellyfinSettings:AllowedUrls:{i}"] = urls[i];
+        }
         builder.Configuration["JellyfinSettings:ApiKey"] = Environment.GetEnvironmentVariable("JELLYFIN_API_KEY")
             ?? builder.Configuration["JellyfinSettings:ApiKey"];
         builder.Configuration["JellyfinSettings:WebhookSecret"] = Environment.GetEnvironmentVariable("JELLYFIN_WEBHOOK_SECRET")

@@ -13,6 +13,7 @@ public class JellywatchDbContext : DbContext
     }
 
     public DbSet<User> Users { get; set; }
+    public DbSet<UserSession> UserSessions { get; set; }
     public DbSet<Profile> Profiles { get; set; }
     public DbSet<PropagationRule> PropagationRules { get; set; }
     public DbSet<MediaItem> MediaItems { get; set; }
