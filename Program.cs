@@ -11,7 +11,7 @@ builder.ApplyEnvironmentOverrides();
 
 builder.Services.BindConfigurationSections(builder.Configuration);
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(options => options.Filters.Add<ProfileAccessFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;

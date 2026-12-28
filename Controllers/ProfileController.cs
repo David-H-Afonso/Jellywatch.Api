@@ -67,10 +67,10 @@ public class ProfileController : BaseApiController
         return Ok(dtos);
     }
 
-    [HttpGet("{id:int}")]
-    public async Task<ActionResult<ProfileDetailDto>> GetProfileDetail(int id)
+    [HttpGet("{profileId:int}")]
+    public async Task<ActionResult<ProfileDetailDto>> GetProfileDetail(int profileId)
     {
-        var profile = await _context.Profiles.FindAsync(id);
+        var profile = await _context.Profiles.FindAsync(profileId);
         if (profile is null)
             return NotFound(new { message = "Profile not found" });
 
@@ -78,21 +78,21 @@ public class ProfileController : BaseApiController
             .Where(s => s.Seasons.Any(sea => sea.Episodes.Any()))
             .Where(s =>
                 s.Seasons.SelectMany(sea => sea.Episodes)
-                    .Any(ep => ep.WatchStates.Any(ws => ws.ProfileId == id && ws.State == WatchState.Seen))
+                    .Any(ep => ep.WatchStates.Any(ws => ws.ProfileId == profileId && ws.State == WatchState.Seen))
                 &&
                 s.Seasons.SelectMany(sea => sea.Episodes)
-                    .Any(ep => !ep.WatchStates.Any(ws => ws.ProfileId == id
+                    .Any(ep => !ep.WatchStates.Any(ws => ws.ProfileId == profileId
                         && (ws.State == WatchState.Seen || ws.State == WatchState.WontWatch))))
             .CountAsync();
 
-        var seriesCompleted = await CountCompletedSeriesAsync(id);
+        var seriesCompleted = await CountCompletedSeriesAsync(profileId);
 
         var moviesSeen = await _context.ProfileWatchStates
-            .Where(ws => ws.ProfileId == id && ws.MovieId.HasValue && ws.State == WatchState.Seen)
+            .Where(ws => ws.ProfileId == profileId && ws.MovieId.HasValue && ws.State == WatchState.Seen)
             .CountAsync();
 
         var episodesSeen = await _context.ProfileWatchStates
-            .Where(ws => ws.ProfileId == id && ws.EpisodeId.HasValue && ws.State == WatchState.Seen)
+            .Where(ws => ws.ProfileId == profileId && ws.EpisodeId.HasValue && ws.State == WatchState.Seen)
             .CountAsync();
 
         return Ok(new ProfileDetailDto
