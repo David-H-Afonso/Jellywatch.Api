@@ -73,7 +73,7 @@ public class MediaSearchController : BaseApiController
     {
         var syntheticId = $"manual_series_{tmdbId}";
 
-        var mediaItem = await _metadata.ResolveSeriesAsync(syntheticId, "Manual", tmdbId: tmdbId);
+        var mediaItem = await _metadata.ResolveSeriesAsync(syntheticId, "Manual", tmdbId: tmdbId, onlyTmdb: true);
         if (mediaItem is null)
             return NotFound(new { message = $"Could not find series with TMDB ID {tmdbId}" });
 
@@ -186,7 +186,7 @@ public class MediaSearchController : BaseApiController
         var syntheticId = $"resolve_{dto.Type}_{dto.TmdbId}";
         if (dto.Type == "series")
         {
-            mediaItem = await _metadata.ResolveSeriesAsync(syntheticId, "Resolve", tmdbId: dto.TmdbId);
+            mediaItem = await _metadata.ResolveSeriesAsync(syntheticId, "Resolve", tmdbId: dto.TmdbId, onlyTmdb: true);
             if (mediaItem is null)
                 return NotFound(new { message = $"Could not find series with TMDB ID {dto.TmdbId}" });
 

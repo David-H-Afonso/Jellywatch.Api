@@ -39,7 +39,7 @@ public partial class MetadataResolutionService : IMetadataResolutionService
         _logger = logger;
     }
 
-    public async Task<MediaItem?> ResolveSeriesAsync(string jellyfinItemId, string name, int? year = null, int? tmdbId = null, string? imdbId = null)
+    public async Task<MediaItem?> ResolveSeriesAsync(string jellyfinItemId, string name, int? year = null, int? tmdbId = null, string? imdbId = null, bool onlyTmdb = false)
     {
         name = string.IsNullOrWhiteSpace(name) ? "Unknown" : name;
 
@@ -72,8 +72,8 @@ public partial class MetadataResolutionService : IMetadataResolutionService
                 : await ResolveSeriesFromTmdbBySearchAsync(cleanName, effectiveYear);
         }
 
-        // Fallback to TVmaze
-        if (mediaItem is null)
+        // Fallback to TVmaze by name, unless the caller chose one exact TMDB series and has no name to search
+        if (mediaItem is null && !onlyTmdb)
         {
             mediaItem = await ResolveSeriesFromTvMazeAsync(cleanName);
         }

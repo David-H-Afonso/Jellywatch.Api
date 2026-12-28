@@ -6,7 +6,7 @@ namespace Jellywatch.Api.Application.Interfaces;
 
 public interface IMetadataResolutionService
 {
-    Task<MediaItem?> ResolveSeriesAsync(string jellyfinItemId, string name, int? year = null, int? tmdbId = null, string? imdbId = null);
+    Task<MediaItem?> ResolveSeriesAsync(string jellyfinItemId, string name, int? year = null, int? tmdbId = null, string? imdbId = null, bool onlyTmdb = false);
     Task<MediaItem?> ResolveMovieAsync(string jellyfinItemId, string name, int? year = null, int? tmdbId = null, string? imdbId = null);
     Task PopulateSeasonsAndEpisodesAsync(int seriesId, bool forceRefresh = false, CancellationToken cancellationToken = default);
     Task RefreshRatingsAsync(int mediaItemId);
