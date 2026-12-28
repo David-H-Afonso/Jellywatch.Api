@@ -36,6 +36,7 @@ public class JellywatchDbContext : DbContext
     public DbSet<BlacklistedItem> BlacklistedItems { get; set; }
     public DbSet<ProfileMediaBlock> ProfileMediaBlocks { get; set; }
     public DbSet<BackupSchedule> BackupSchedules { get; set; }
+    public DbSet<LibrarySource> LibrarySources { get; set; }
     public DbSet<Watchlist> Watchlists { get; set; }
     public DbSet<WatchlistMember> WatchlistMembers { get; set; }
     public DbSet<WatchlistItem> WatchlistItems { get; set; }

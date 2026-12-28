@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Jellywatch.Api.Application.Interfaces;
 using Jellywatch.Api.Application.Services;
@@ -36,6 +37,11 @@ public static class ServiceCollectionExtensions
                 options.EnableSensitiveDataLogging();
             }
         });
+
+        // Beside the database, so the encrypted keys can still be read after an update.
+        services.AddDataProtection()
+            .SetApplicationName("Jellywatch")
+            .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(Path.GetDirectoryName(databasePath)!, "data-protection-keys")));
 
         return services;
     }
@@ -88,6 +94,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<RadarrApiClient>();
         services.AddScoped<SonarrApiClient>();
 
+        services.AddMemoryCache();
+        services.AddScoped<LibrarySourceClient>();
+        services.AddScoped<LibraryImportService>();
+
         return services;
     }
 
@@ -113,6 +123,13 @@ public static class ServiceCollectionExtensions
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
             {
                 AllowAutoRedirect = false // Prevent redirect-based SSRF
+            });
+
+        services.AddHttpClient(LibrarySourceClient.HttpClientName)
+            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false // The key must not follow a redirect to another server
             });
 
         services.AddHttpClient("RadarrClient")

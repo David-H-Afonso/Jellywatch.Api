@@ -579,6 +579,33 @@ namespace Jellywatch.Api.Migrations
                     b.ToTable("jellyfin_library_item", (string)null);
                 });
 
+            modelBuilder.Entity("Jellywatch.Api.Domain.Entities.LibrarySource", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("base_url");
+
+                    b.Property<DateTime>("ConnectedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("connected_at");
+
+                    b.Property<string>("ProtectedApiKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("protected_api_key");
+
+                    b.HasKey("Kind");
+
+                    b.ToTable("library_source", (string)null);
+                });
+
             modelBuilder.Entity("Jellywatch.Api.Domain.Entities.MediaImage", b =>
                 {
                     b.Property<int>("Id")
